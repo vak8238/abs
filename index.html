@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Abs">
+<title>Abs</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --green: #4a9e4a; --green-dark: #2e6e2e;
+    --blue: #2f80ed; --bg: #f7f7f5; --surface: #ffffff;
+    --text: #1a1a1a; --text-muted: #777; --border: rgba(0,0,0,0.10);
+    --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111; --surface: #1c1c1e; --text: #f0f0f0; --text-muted: #888; --border: rgba(255,255,255,0.10); }
+  }
+  html, body { height: 100%; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif;
+    -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+  body { display: flex; flex-direction: column;
+    padding-top: calc(var(--safe-top) + 16px);
+    padding-bottom: calc(var(--safe-bottom) + 16px); }
+
+  .scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 16px 16px; }
+
+  /* HEADER */
+  .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+  .header-title { font-size: 22px; font-weight: 600; letter-spacing: -0.3px; }
+  .streak { font-size: 13px; color: var(--text-muted); }
+
+  /* EXERCISE BUTTONS */
+  .exercises { display: flex; flex-direction: column; gap: 12px; margin-bottom: 28px; }
+  .ex-btn {
+    width: 100%; padding: 22px 20px;
+    border-radius: 16px; border: 1.5px solid var(--border);
+    background: var(--surface); color: var(--text);
+    font-size: 18px; font-weight: 500;
+    cursor: pointer; text-align: left;
+    display: flex; align-items: center; justify-content: space-between;
+    transition: background 0.25s, border-color 0.25s, transform 0.1s;
+    -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+    position: relative; overflow: hidden;
+  }
+  .ex-btn:active { transform: scale(0.97); }
+  .ex-btn.done { background: var(--green); border-color: var(--green-dark); color: #fff; }
+  .ex-btn .ex-icon { font-size: 24px; }
+  .ex-btn .ex-check { font-size: 22px; opacity: 0; transition: opacity 0.2s; }
+  .ex-btn.done .ex-check { opacity: 1; }
+
+  /* ALL DONE BANNER */
+  .all-done { display: none; text-align: center; padding: 16px;
+    background: var(--green); border-radius: 16px; color: #fff;
+    font-size: 16px; font-weight: 600; margin-bottom: 24px;
+    letter-spacing: 0.2px; }
+  .all-done.visible { display: block; }
+
+  /* DIVIDER */
+  .divider { height: 0.5px; background: var(--border); margin: 4px 0 14px; }
+
+  /* BUBBLES */
+  .bubbles-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .bubbles-count { font-size: 13px; color: var(--text-muted); }
+  .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 7px; }
+  .bubble { width: 100%; aspect-ratio: 1; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; flex-direction: column;
+    cursor: pointer; border: 1.5px solid var(--border); background: var(--surface);
+    transition: transform 0.12s, background 0.25s;
+    -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  .bubble:active { transform: scale(0.88); }
+  .bubble.today { border: 2px solid var(--blue); }
+  .bubble.done-1 { background: #a5d6a7; border-color: #66bb6a; }
+  .bubble.done-2 { background: #66bb6a; border-color: #388e3c; }
+  .bubble.done-3 { background: #1a3a1a; border-color: #0a1f0a; }
+  .bubble .day-num { font-size: clamp(9px, 3vw, 12px); font-weight: 500; color: var(--text-muted); line-height: 1; }
+  .bubble.done-1 .day-num, .bubble.done-2 .day-num, .bubble.done-3 .day-num { color: #fff; }
+  .bubble.today:not(.done-1):not(.done-2):not(.done-3) .day-num { color: var(--blue); }
+  .bubble .month-tag { font-size: 7px; color: var(--text-muted); opacity: 0.7; margin-top: 1px; }
+  .bubble.done-1 .month-tag, .bubble.done-2 .month-tag, .bubble.done-3 .month-tag { color: rgba(255,255,255,0.75); }
+
+  /* FIREWORKS CANVAS */
+  #fireworks { position: fixed; inset: 0; pointer-events: none; z-index: 999; }
+</style>
+</head>
+<body>
+
+<canvas id="fireworks"></canvas>
+
+<div class="scroll">
+  <div class="header">
+    <div class="header-title">💪 Abs</div>
+    <div class="streak" id="streak-label">0 done</div>
+  </div>
+
+  <div class="exercises">
+    <button class="ex-btn" id="btn-plank" onclick="toggle('plank')">
+      <span>🧘 Planks</span>
+      <span class="ex-check">✓</span>
+    </button>
+    <button class="ex-btn" id="btn-situp" onclick="toggle('situp')">
+      <span>🏋️ Weighted Sit-ups</span>
+      <span class="ex-check">✓</span>
+    </button>
+    <button class="ex-btn" id="btn-legraise" onclick="toggle('legraise')">
+      <span>🦵 Leg Raises</span>
+      <span class="ex-check">✓</span>
+    </button>
+  </div>
+
+  <div class="all-done" id="all-done">🔥 All three done! Summer body incoming! 🔥</div>
+
+  <div class="divider"></div>
+  <div class="bubbles-header"><div class="bubbles-count" id="bubble-count">0 full days</div></div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<script>
+const SUPABASE_URL = 'https://zymulpyuxxpqbtqxkrmu.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inp5bXVscHl1eHhwcWJ0cXhrcm11Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU2OTg1NjAsImV4cCI6MjA5MTI3NDU2MH0.qdl9-l45Fv-prTECEXhUl8S5QeTA8qIJ6YuoRgEYJUc';
+const EXERCISES = ['plank', 'situp', 'legraise'];
+const today = new Date(); today.setHours(0,0,0,0);
+function dateStr(d) { return d.toISOString().split('T')[0]; }
+
+// State: { date -> Set of exercises done }
+let log = {};
+
+async function sbFetch(path, opts={}) {
+  return fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}`,
+      'Content-Type': 'application/json', 'Prefer': 'return=minimal', ...opts.headers },
+    ...opts });
+}
+
+async function loadLog() {
+  try {
+    const res = await sbFetch('abs_log?select=date,exercise');
+    const data = await res.json();
+    log = {};
+    data.forEach(r => {
+      if (!log[r.date]) log[r.date] = new Set();
+      log[r.date].add(r.exercise);
+    });
+  } catch(e) {
+    try {
+      const saved = JSON.parse(localStorage.getItem('abs_log') || '{}');
+      log = {};
+      Object.entries(saved).forEach(([d, exs]) => { log[d] = new Set(exs); });
+    } catch(e2) {}
+  }
+  renderToday();
+  buildGrid();
+}
+
+function saveLocal() {
+  const obj = {};
+  Object.entries(log).forEach(([d, s]) => { obj[d] = [...s]; });
+  localStorage.setItem('abs_log', JSON.stringify(obj));
+}
+
+async function toggle(exercise) {
+  const ds = dateStr(today);
+  if (!log[ds]) log[ds] = new Set();
+  const isDone = log[ds].has(exercise);
+  if (isDone) {
+    log[ds].delete(exercise);
+    if (log[ds].size === 0) delete log[ds];
+    saveLocal();
+    try { await sbFetch(`abs_log?date=eq.${ds}&exercise=eq.${exercise}`, { method: 'DELETE' }); } catch(e) {}
+  } else {
+    log[ds].add(exercise);
+    saveLocal();
+    try { await sbFetch('abs_log', { method: 'POST', body: JSON.stringify({ date: ds, exercise }) }); } catch(e) {}
+  }
+  renderToday();
+  buildGrid();
+
+  // Fireworks if all 3 done
+  if (!isDone && log[ds] && log[ds].size === 3) {
+    setTimeout(launchFireworks, 200);
+  }
+}
+
+function renderToday() {
+  const ds = dateStr(today);
+  const todaySet = log[ds] || new Set();
+  EXERCISES.forEach(ex => {
+    document.getElementById('btn-' + ex).classList.toggle('done', todaySet.has(ex));
+  });
+  const allDone = todaySet.size === 3;
+  document.getElementById('all-done').classList.toggle('visible', allDone);
+}
+
+function buildGrid() {
+  const grid = document.getElementById('grid');
+  const todayStr = dateStr(today);
+  grid.innerHTML = '';
+  let fullDays = 0;
+  for (let i = 0; i < 100; i++) {
+    const d = new Date(today); d.setDate(today.getDate() - i);
+    const ds = dateStr(d);
+    const count = log[ds] ? log[ds].size : 0;
+    if (count === 3) fullDays++;
+    const doneClass = count === 3 ? ' done-3' : count === 2 ? ' done-2' : count === 1 ? ' done-1' : '';
+    const el = document.createElement('div');
+    el.className = 'bubble' + doneClass + (ds === todayStr ? ' today' : '');
+    const num = document.createElement('div');
+    num.className = 'day-num'; num.textContent = d.getDate();
+    el.appendChild(num);
+    if (i === 0 || d.getDate() === 1) {
+      const mo = document.createElement('div');
+      mo.className = 'month-tag';
+      mo.textContent = d.toLocaleString('default', { month: 'short' });
+      el.appendChild(mo);
+    }
+    grid.appendChild(el);
+  }
+  document.getElementById('bubble-count').textContent = fullDays + ' full days';
+  document.getElementById('streak-label').textContent = Object.keys(log).length + ' days active';
+}
+
+// ── FIREWORKS ──
+function launchFireworks() {
+  const canvas = document.getElementById('fireworks');
+  const ctx = canvas.getContext('2d');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+
+  const particles = [];
+  const colors = ['#ff6b6b','#ffd93d','#6bcb77','#4d96ff','#ff922b','#cc5de8','#fff'];
+
+  for (let b = 0; b < 8; b++) {
+    const x = Math.random() * canvas.width;
+    const y = Math.random() * canvas.height * 0.6 + 50;
+    for (let i = 0; i < 40; i++) {
+      const angle = (Math.PI * 2 / 40) * i + Math.random() * 0.3;
+      const speed = 2 + Math.random() * 5;
+      particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        alpha: 1,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        size: 2 + Math.random() * 3,
+        delay: b * 120
+      });
+    }
+  }
+
+  let start = null;
+  function animate(ts) {
+    if (!start) start = ts;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    let alive = false;
+    particles.forEach(p => {
+      if (ts - start < p.delay) { alive = true; return; }
+      p.x += p.vx; p.y += p.vy;
+      p.vy += 0.08; // gravity
+      p.alpha -= 0.015;
+      if (p.alpha > 0) {
+        alive = true;
+        ctx.save();
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    });
+    if (alive) requestAnimationFrame(animate);
+    else ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+  requestAnimationFrame(animate);
+}
+
+loadLog();
+</script>
+</body>
+</html>
